@@ -1,0 +1,186 @@
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4CAF50">
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('service-worker.js').catch(()=>{});
+  }
+</script>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulador Kilterboard Casero</title>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; background: #222; color: #fff; margin: 0; padding: 0; }
+    h1 { color: #4CAF50; margin: 10px; font-size: 20px; }
+    .toolbar { margin: 10px; font-size: 14px; }
+    .grid { 
+      display: grid; 
+      grid-template-columns: repeat(11, minmax(25px, 1fr)); 
+      gap: 5px; 
+      margin: 10px auto; 
+      max-width: 98vw;
+    }
+    #gridContainer {
+      display: inline-block;
+      transform-origin: top center;
+    }
+    .cell {
+      aspect-ratio: 1 / 1;
+      border-radius: 50%; border: 1px solid #555; background: #111; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: clamp(7px, 2vw, 12px);
+      font-weight: bold; color: #fff;
+      user-select: none;
+    }
+    .btn { margin: 4px; padding: 6px 10px; background: #4CAF50; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 13px; }
+    .btn:hover { background: #45a049; }
+    select, input[type=color] { font-size: 13px; padding: 4px; margin: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Simulador Kilterboard Casero</h1>
+  <p style="font-size:13px;">Toca una presa para encender/apagar. Color configurable. Guarda y carga tus bloques.</p>
+
+  <div class="toolbar">
+    🎨 Color: <input type="color" id="color" value="#ff0000"><br>
+    <button class="btn" onclick="saveProblem()">💾 Guardar</button>
+    <select id="problemList"></select>
+    <button class="btn" onclick="loadProblem()">📂 Cargar</button>
+    <button class="btn" onclick="renameProblem()">✏️ Renombrar</button>
+    <button class="btn" onclick="deleteProblem()">🗑️ Eliminar</button>
+    <button class="btn" onclick="clearBoard()">❌ Limpiar</button><br>
+    🔍 Zoom:
+    <button class="btn" onclick="zoomIn()">➕</button>
+    <button class="btn" onclick="zoomOut()">➖</button>
+  </div>
+
+  <div id="gridContainer">
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <script>
+    const rows = 14, cols = 11;
+    const colNames = "ABCDEFGHIJK".split("");
+    let grid = document.getElementById("grid");
+    let cells = [];
+    let zoomLevel = 1;
+
+    // Crear cuadrícula
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        let idx = r * cols + c;
+        let coord = colNames[c] + (r+1);
+        let cell = document.createElement("div");
+        cell.className = "cell";
+        cell.dataset.index = idx;
+        cell.dataset.coord = coord;
+        cell.style.background = "#111";
+        cell.textContent = coord;
+
+        cell.onclick = () => toggleLED(cell);
+        grid.appendChild(cell);
+        cells.push(cell);
+      }
+    }
+
+    function toggleLED(cell) {
+      let color = document.getElementById("color").value;
+      let bg = (cell.style.background || "").toLowerCase();
+      let isOff = (bg === "#111" || bg === "rgb(17, 17, 17)" || bg === "" || bg === "black");
+      if (isOff) {
+        cell.style.background = color;
+      } else {
+        cell.style.background = "#111";
+      }
+      console.log((isOff? 'Encendido:' : 'Apagado:'), cell.dataset.coord, "→ índice", cell.dataset.index);
+    }
+
+    function saveProblem() {
+      let state = cells.map(c => c.style.background);
+      let name = prompt("Nombre del problema:");
+      if (name) {
+        localStorage.setItem(name, JSON.stringify(state));
+        updateProblemList();
+        alert('Problema "'+name+'" guardado ✅');
+      }
+    }
+
+    function loadProblem() {
+      let name = document.getElementById("problemList").value;
+      if (name) {
+        let state = JSON.parse(localStorage.getItem(name));
+        if (!state) return alert('No se encontró el problema.');
+        cells.forEach((c, i) => c.style.background = state[i]);
+        alert('Problema "'+name+'" cargado ✅');
+      }
+    }
+
+    function renameProblem() {
+      let oldName = document.getElementById("problemList").value;
+      if (!oldName) return alert("Selecciona un problema primero.");
+      let newName = prompt("Nuevo nombre para el problema:", oldName);
+      if (newName && newName !== oldName) {
+        let state = localStorage.getItem(oldName);
+        localStorage.setItem(newName, state);
+        localStorage.removeItem(oldName);
+        updateProblemList();
+        alert('Problema renombrado a "'+newName+'".');
+      }
+    }
+
+    function deleteProblem() {
+      let name = document.getElementById("problemList").value;
+      if (!name) return alert("Selecciona un problema primero.");
+      if (confirm('¿Seguro que quieres eliminar "'+name+'"?')) {
+        localStorage.removeItem(name);
+        updateProblemList();
+        alert('Problema "'+name+'" eliminado.');
+      }
+    }
+
+    function clearBoard() {
+      cells.forEach(c => c.style.background = "#111");
+    }
+
+    function updateProblemList() {
+      let select = document.getElementById("problemList");
+      select.innerHTML = "";
+      let placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "-- Problemas guardados --";
+      select.appendChild(placeholder);
+
+      for (let i = 0; i < localStorage.length; i++) {
+        let key = localStorage.key(i);
+        try {
+          let val = JSON.parse(localStorage.getItem(key));
+          if (Array.isArray(val) && val.length === rows*cols) {
+            let option = document.createElement("option");
+            option.value = key;
+            option.textContent = key;
+            select.appendChild(option);
+          }
+        } catch(e) {}
+      }
+    }
+
+    function applyZoom() {
+      document.getElementById("gridContainer").style.transform = `scale(${zoomLevel})`;
+    }
+
+    function zoomIn() {
+      zoomLevel += 0.1;
+      applyZoom();
+    }
+
+    function zoomOut() {
+      zoomLevel = Math.max(0.5, zoomLevel - 0.1);
+      applyZoom();
+    }
+
+    updateProblemList();
+  </script>
+</body>
+</html>
